@@ -169,6 +169,21 @@ lehne_ab_ohne_wert "Meldung nennt bei ungueltigem Header-Namen den Wert nicht" \
     '0 0 1 1 * http://ziel/x X_Api_Key:geheim6'
 lehne_ab_ohne_wert "Meldung nennt bei 'Authorization:Bearer <token>' das Token nicht" \
     '0 0 1 1 * http://ziel/x Authorization:Bearer geheim7'
+# Unkodiertes # im Passwort: der Host-Teil endete am #, Name und
+# Passwortanfang stuenden als "Host" in Logs und Status-UI.
+lehne_ab_ohne_wert "unkodiertes # im Passwort wird abgelehnt, ohne Name und Passwort zu nennen" \
+    '0 0 1 1 * https://geheim8:Abc#geheim8@ziel/x'
+lehne_ab_ohne_wert "unkodiertes / im Passwort wird abgelehnt, ohne Name und Passwort zu nennen" \
+    '0 0 1 1 * https://geheim8:Abc/geheim8@ziel/x'
+# Ein @ hinter dem Host-Teil bei gueltigem Host (Passwort aus Ziffern vor dem
+# #): angenommen, aber auch der Host wird maskiert.
+"${COMPOSE[@]}" run --rm --no-deps --entrypoint sh webcron -c \
+    "printf '%s\\n' '0 0 1 1 * http://geheim9:123#geheim9@ziel/x' > /tmp/j.cron && WEBCRON_JOBS=/tmp/j.cron webcron --pruefen" \
+    > "$ARBEIT/at-hinten.txt" 2>&1 || true
+pruefe "@ hinter dem Host-Teil: Zeile angenommen, Host maskiert" \
+    grep -q 'http://\*\*\*/\*\*\*' "$ARBEIT/at-hinten.txt"
+pruefe_scheitert "@ hinter dem Host-Teil: Ausgabe nennt weder Name noch Passwort" \
+    grep -q 'geheim9' "$ARBEIT/at-hinten.txt"
 
 # Scheitert mktemp, bricht webcron-abruf ab, ohne irgendetwas zu loeschen
 # (frueher stand dort ein Ausweichpfad /dev/null, den die Trap entfernte).
@@ -247,6 +262,10 @@ maskiert() {  # maskiert <text>: Ausgabe von maskiere() aus webcron-abruf
 }
 pruefe "maskiere() schneidet userinfo am letzten @ ab (rohes @ im Passwort)" \
     test "$(maskiert 'curl: (6) https://nutzer:p@ss@h.example/pfad?x=1')" = 'curl: (6) https://***@h.example/***'
+pruefe "maskiere() maskiert auch den Host bei unkodiertem # im Passwort" \
+    test "$(maskiert 'curl: (3) https://nutzer:Abc#123@h.example/pfad')" = 'curl: (3) https://***/***'
+pruefe "maskiere() maskiert auch den Host bei unkodiertem / im Passwort" \
+    test "$(maskiert 'curl: (3) https://nutzer:Abc/123@h.example/pfad')" = 'curl: (3) https://***/***'
 
 echo
 echo "--- Kein root-Prozess (#25) ---"

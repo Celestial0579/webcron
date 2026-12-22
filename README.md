@@ -119,7 +119,10 @@ durchgehend als Secrets: Status-UI, Startprotokoll und `--pruefen`
 nennen nur die Namen, nie die Werte; Fehlermeldungen der Konfigurations-
 prüfung nennen nur Zeile und Art des Fehlers, nie Teile der Zeile. Die
 URL gilt wörtlich: `[` `]` `{` `}` (z. B. `filter[status]=offen`) wertet
-curl nicht als Muster aus. Weder Kopfzeilen noch URL stehen
+curl nicht als Muster aus. Zugangsdaten in der URL (`https://name:pw@host/`)
+müssen prozentkodiert sein, wenn sie `#` `?` `/` oder `@` enthalten
+(`%23` `%3F` `%2F` `%40`) — sonst endet der Host-Teil zu früh, und
+webcron lehnt die Zeile ab. Weder Kopfzeilen noch URL stehen
 auf einer Kommandozeile (Zeitplaner-Log, `ps`, `/proc`): Die Crontab nennt
 je Job nur eine Nummer, URL und Kopfzeilen liegen in einer Datei, die
 nur der Zeitplaner-Benutzer lesen kann, und curl bekommt sie über stdin.

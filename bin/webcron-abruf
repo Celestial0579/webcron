@@ -22,6 +22,10 @@ anzeige_url() {
     host="${rest%%[/?#]*}"
     hinten="${rest#"$host"}"
     case "$host" in *@*) host="***@${host##*@}" ;; esac
+    # Ein @ hinter dem Host-Teil: Meist stand ein unkodiertes / ? oder # in
+    # Benutzername oder Passwort, der Host-Teil oben endete zu frueh und
+    # enthielte Namen und Passwortanfang. Dann auch den Host maskieren.
+    case "$hinten" in *@*) host="***" ;; esac
     case "$hinten" in "" | "/") ;; *) hinten="/***" ;; esac
     printf '%s://%s%s' "$schema" "$host" "$hinten"
 }
@@ -83,8 +87,10 @@ FEHLDATEI=$(mktemp "$LAUFDIR/curl-fehler.XXXXXX") || {
 trap 'rm -f "$FEHLDATEI"' EXIT
 # userinfo endet am letzten @ vor Pfad, Query oder Fragment, wie in anzeige_url():
 # Ein rohes @ im Passwort bliebe sonst teilweise stehen (GHSA-93c5-5rf4-h2vh).
+# Steht danach noch ein @ hinter dem Host-Teil (unkodiertes / ? # im
+# Passwort), ist auch der "Host" ein Teil der Zugangsdaten: ganz maskieren.
 maskiere() {
-    sed -E 's|(://)[^/?#[:space:]]*@|\1***@|g; s|(://[^/?#[:space:]]*)[/?#][^[:space:]]*|\1/***|g; s|\?[^[:space:]]*|?***|g'
+    sed -E 's|(://)[^/?#[:space:]]*@|\1***@|g; s|(://)(\*\*\*@)?[^@/?#[:space:]]*[/?#][^[:space:]]*@[^[:space:]]*|\1***/***|g; s|(://[^/?#[:space:]]*)[/?#][^[:space:]]*|\1/***|g; s|\?[^[:space:]]*|?***|g'
 }
 
 start=$(date +%s)
