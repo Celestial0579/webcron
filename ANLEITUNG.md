@@ -12,8 +12,8 @@ Datei `jobs.cron` erstellen, eine Zeile je Aufruf:
 # WordPress alle 5 Minuten:
 */5 * * * *  https://example.com/wp-cron.php?doing_wp_cron
 
-# Endpunkt mit Secret-Header (z. B. Hengstverzeichnis /cron/run):
-*/5 * * * *  https://hengste.example.com/cron/run  X-Cron-Secret:GEHEIM
+# Endpunkt mit Secret-Header (z. B. eine Anwendung mit /cron/run):
+*/5 * * * *  https://app.example.com/cron/run  X-Cron-Secret:GEHEIM
 ```
 
 Secrets gehören in einen Header (`Name:Wert`, ohne Leerzeichen), nicht in

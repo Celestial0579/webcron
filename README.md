@@ -102,9 +102,9 @@ erlaubt. Kaputte Zeilen lehnt der Container beim Start komplett ab —
 ein halber Zeitplan wäre schlimmer als keiner.
 
 ```
-# Endpunkt, der sein Secret als Header erwartet (z. B. das
-# Hengstverzeichnis-Framework unter /cron/run):
-*/5 * * * *  https://hengste.example.com/cron/run  X-Cron-Secret:GEHEIM
+# Endpunkt, der sein Secret als Header erwartet (z. B. eine
+# Anwendung mit Cron-Endpunkt unter /cron/run):
+*/5 * * * *  https://app.example.com/cron/run  X-Cron-Secret:GEHEIM
 ```
 
 Die Cron-Felder prüft webcron auf ihren Wertebereich: Minute 0–59,

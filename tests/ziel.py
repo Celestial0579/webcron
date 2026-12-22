@@ -1,8 +1,8 @@
 """Wegwerf-Webserver fuer den Integrationstest.
 
 /takt und /einmal antworten 200, /kopf verlangt die Kopfzeile
-X-Cron-Secret mit dem Wert 'geheim' (wie es z. B. der Cron-Endpunkt des
-Hengstverzeichnis-Frameworks tut), alles andere ist 404. Jede Anfrage
+X-Cron-Secret mit dem Wert 'geheim' (wie ein Cron-Endpunkt, der sein
+Secret als Kopfzeile erwartet), alles andere ist 404. Jede Anfrage
 landet im Log (stderr) — darauf wartet der Test.
 """
 from http.server import BaseHTTPRequestHandler, HTTPServer

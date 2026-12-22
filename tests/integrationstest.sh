@@ -11,13 +11,9 @@ cd "$(dirname "$0")/.."
 BEHALTEN=0
 [[ "${1:-}" == "--behalten" ]] && BEHALTEN=1
 
-# Auf dem Entwicklungsrechner koennen mehrere Instanzen parallel testen —
-# deshalb der Namensraum aus dem Branch. Ausserhalb genuegt ein fester Name.
-if command -v arbeit >/dev/null 2>&1; then
-    PROJEKT="$(arbeit ns)-webcron-test"
-else
-    PROJEKT="webcron-test"
-fi
+# Compose-Projektname. Laufen mehrere Tests parallel auf einem Docker-Host,
+# bekommt jeder per WEBCRON_TEST_PROJEKT einen eigenen Namen.
+PROJEKT="${WEBCRON_TEST_PROJEKT:-webcron-test}"
 
 COMPOSE=(docker compose -f docker-compose.test.yml -p "$PROJEKT")
 

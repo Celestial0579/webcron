@@ -15,9 +15,9 @@
 # Nextcloud: Hintergrundjobs alle 5 Minuten
 #*/5 * * * *  https://cloud.example.com/cron.php
 
-# Hengstverzeichnis-Framework: Scheduler alle 5 Minuten anstossen —
-# das Secret kommt aus den Cron-Einstellungen im Admin-Bereich
-#*/5 * * * *  https://hengste.example.com/cron/run  X-Cron-Secret:GEHEIM
+# Anwendung mit Secret-Header: Scheduler alle 5 Minuten anstossen —
+# das Secret kommt aus den Cron-Einstellungen der Anwendung
+#*/5 * * * *  https://app.example.com/cron/run  X-Cron-Secret:GEHEIM
 
 # Shop-Export jede Nacht um 03:30
 #30 3 * * *  https://shop.example.com/export/nightly?token=GEHEIM
