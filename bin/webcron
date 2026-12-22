@@ -162,20 +162,21 @@ ist_kopfzeile() {
 # Passwort (https://admin:Abc#123@host/), endet er schon dort: curl
 # scheitert dann bei jedem Takt, und Name und Passwortanfang staenden als
 # "Host" in Logs und Status-UI. Solche Zeilen lehnt webcron deshalb ab.
+# Eigene Variablennamen (ht_*): uebersetze() benutzt selbst $rest.
 ist_hostteil() {
-    rest="${1#*://}"
-    hp="${rest%%[/?#]*}"
-    hp="${hp##*@}"
-    case "$hp" in
+    ht_hp="${1#*://}"
+    ht_hp="${ht_hp%%[/?#]*}"
+    ht_hp="${ht_hp##*@}"
+    case "$ht_hp" in
         "") return 1 ;;
         \[*\]) return 0 ;;
-        \[*\]:*) port="${hp##*\]:}" ;;
+        \[*\]:*) ht_port="${ht_hp##*\]:}" ;;
         *\[* | *\]* | *:*:*) return 1 ;;
         :*) return 1 ;;
-        *:*) port="${hp#*:}" ;;
+        *:*) ht_port="${ht_hp#*:}" ;;
         *) return 0 ;;
     esac
-    case "$port" in *[!0-9]*) return 1 ;; esac
+    case "$ht_port" in *[!0-9]*) return 1 ;; esac
 }
 
 # Liest $JOBS, prueft jede Zeile und schreibt
