@@ -24,7 +24,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: shellcheck bin/webcron bin/webcron-abruf www/cgi-bin/status tests/integrationstest.sh tests/cronfelder.sh
+      - run: shellcheck bin/webcron bin/webcron-abruf www/cgi-bin/status tests/integrationstest.sh tests/cronfelder.sh tests/einheit.sh
+
+  einheit:
+    name: Einheitstest
+    # Ohne Docker: webcron --pruefen und webcron-abruf gegen eine curl-Attrappe.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh tests/einheit.sh
 
   integration:
     name: Integrationstest
@@ -39,7 +49,7 @@ jobs:
   image:
     name: Abbild bauen, auf main veroeffentlichen
     runs-on: ubuntu-latest
-    needs: [lint, integration]
+    needs: [lint, einheit, integration]
     permissions:
       contents: read
       packages: write
@@ -103,7 +113,7 @@ jobs:
     name: Letztes Release neu bauen
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
-    needs: [lint, integration]
+    needs: [lint, einheit, integration]
     permissions:
       contents: read
       packages: write
