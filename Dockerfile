@@ -8,7 +8,13 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 # Identitaet zu wechseln; supercronic laeuft als gewoehnlicher Benutzer und
 # fuehrt die Jobs unter derselben Identitaet aus. su-exec gibt beim Start die
 # root-Rechte ab, bevor der Zeitplaner laeuft.
-RUN apk add --no-cache curl tzdata busybox-extras supercronic su-exec \
+#
+# apk upgrade zuerst: Das Basisabbild ist per Digest festgeschrieben, und
+# apk add allein aktualisiert keine Pakete, die schon darin stecken (OpenSSL,
+# musl, zlib). Erst so bringt der woechentliche Neubau ohne Cache auch deren
+# Sicherheitsupdates mit.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache curl tzdata busybox-extras supercronic su-exec \
     && addgroup -S -g 10001 webcron \
     && adduser -S -D -H -u 10001 -G webcron -s /sbin/nologin webcron
 

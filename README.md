@@ -235,9 +235,12 @@ einen echten Zeitplan-Takt (supercronic), dass kein Prozess als root läuft und 
 Wegwerf-Webserver — es wird keine echte fremde URL aufgerufen.
 Dasselbe läuft als GitHub-CI. Auf `main` veröffentlicht sie das Abbild als
 `ghcr.io/celestial0579/webcron`; Pull Requests bauen es nur. Einmal pro
-Woche baut sie `:latest` und das letzte Release `:X.Y.Z` ohne Cache neu,
-damit auch eine fest gewählte Version die aktuellen Alpine-Pakete bekommt.
-`:<commit-sha>` entsteht nur beim Push und ändert sich danach nicht mehr.
+Woche baut sie `:latest` und das letzte Release `:X.Y.Z` ohne Cache neu;
+beide Neubauten rufen `apk upgrade` auf. So bekommt auch eine fest gewählte
+Version die aktuellen Alpine-Pakete, auch die des Basisabbilds (OpenSSL,
+musl, zlib). `:<commit-sha>` entsteht nur beim Push auf `main` und ändert
+sich danach nicht mehr — auch nicht, wenn derselbe Commit später als Release
+getaggt wird.
 
 ## Lizenz
 
