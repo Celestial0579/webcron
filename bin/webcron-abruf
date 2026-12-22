@@ -178,6 +178,17 @@ maskiere() {
     sed -E 's|(://)[^/?#[:space:]]*@|\1***@|g; s|(://)(\*\*\*@)?[^@/?#[:space:]]*[/?#][^[:space:]]*@[^[:space:]]*|\1***/***|g; s|(://[^/?#[:space:]]*)[/?#][^[:space:]]*|\1/***|g; s|\?[^[:space:]]*|?***|g'
 }
 
+# at_hinten <url>: Steht hinter dem Host-Teil ein @ (wie in anzeige_url())?
+# Dann war der "Host" womoeglich ein Teil der Zugangsdaten (unkodiertes / im
+# Passwort, https://admin:2024/x@host/), und curls Fehlermeldung nennte ihn
+# ohne :// -- "Could not resolve host: admin", "Failed to connect to admin
+# port 2024". maskiere() erkennt das nicht; die Meldung wird ganz ersetzt.
+at_hinten() {
+    ah_hp="${1#*://}"
+    case "${ah_hp#"${ah_hp%%[/?#]*}"}" in *@*) return 0 ;; esac
+    return 1
+}
+
 # Ein Aufruf: abruf <url> <max-time>. Gibt "<HTTP-Code> <Weiterleitungsziel>"
 # aus; der Exit-Status ist der von curl.
 abruf() {
@@ -194,6 +205,7 @@ abruf() {
 
 start=$(date +%s)
 ziel="$URL"
+unterdruecken=0
 spruenge=0
 versuch=0
 while :; do
@@ -203,6 +215,7 @@ while :; do
         *) rest=$(( TIMEOUT - ($(date +%s) - start) )); [ "$rest" -ge 1 ] || rest=1 ;;
     esac
     rc=0
+    if at_hinten "$ziel"; then unterdruecken=1; fi
     antwort=$(abruf "$ziel" "$rest") || rc=$?
     case "$rc" in
         0) ;;
@@ -231,7 +244,13 @@ while :; do
         *) [ -z "$ZUGANG" ] || ziel="${ziel%%://*}://$ZUGANG$ziel_hp" ;;
     esac
 done
-[ ! -s "$FEHLDATEI" ] || maskiere < "$FEHLDATEI" >&4
+if [ -s "$FEHLDATEI" ]; then
+    if [ "$unterdruecken" = 1 ]; then
+        echo "curl-Fehlermeldung unterdrueckt (curl-Exit $rc): hinter dem Host-Teil der URL steht ein @, die Meldung koennte Zugangsdaten nennen. Sonderzeichen in Benutzername oder Passwort prozentkodieren (# als %23, ? als %3F, / als %2F, @ als %40)" >&4
+    else
+        maskiere < "$FEHLDATEI" >&4
+    fi
+fi
 dauer=$(( $(date +%s) - start ))
 zeit=$(date '+%Y-%m-%d %H:%M:%S')
 

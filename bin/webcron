@@ -162,11 +162,22 @@ ist_kopfzeile() {
 # Passwort (https://admin:Abc#123@host/), endet er schon dort: curl
 # scheitert dann bei jedem Takt, und Name und Passwortanfang staenden als
 # "Host" in Logs und Status-UI. Solche Zeilen lehnt webcron deshalb ab.
+# Ergibt das Stueck davor zufaellig einen gueltigen Host[:Port]
+# (https://admin:2024#xyz@host/, https://token#rest@host/), hilft nur das @
+# dahinter: Ein @ im Fragment (#...) hat in einer Cron-URL nichts zu suchen,
+# und ein @ in einem Query-String direkt hinter dem Host (ohne / davor)
+# ebenso wenig. Beides lehnt webcron ab; curl fragte sonst bei jedem Takt
+# Benutzername oder Passwort als Host an, und die Fehlermeldung nennte ihn.
+# Ein @ im Pfad bleibt erlaubt (/@name); webcron-abruf unterdrueckt dann
+# curls Fehlermeldung.
 # Eigene Variablennamen (ht_*): uebersetze() benutzt selbst $rest.
 ist_hostteil() {
     ht_hp="${1#*://}"
-    ht_hp="${ht_hp%%[/?#]*}"
-    ht_hp="${ht_hp##*@}"
+    ht_auth="${ht_hp%%[/?#]*}"
+    case "${ht_hp#"$ht_auth"}" in
+        "#"*@* | "?"*@*) return 1 ;;
+    esac
+    ht_hp="${ht_auth##*@}"
     case "$ht_hp" in
         "") return 1 ;;
         \[*\]) return 0 ;;
@@ -236,7 +247,7 @@ uebersetze() {
         case "$url" in
             *"'"*) fehler "$JOBS Zeile $nr: Hochkomma in der URL wird nicht unterstuetzt" ;;
         esac
-        ist_hostteil "$url" || fehler "$JOBS Zeile $nr: Host oder Port der URL ungueltig. Sonderzeichen in Benutzername oder Passwort prozentkodieren (# als %23, ? als %3F, / als %2F, @ als %40)"
+        ist_hostteil "$url" || fehler "$JOBS Zeile $nr: Host oder Port der URL ungueltig. Sonderzeichen in Benutzername oder Passwort prozentkodieren (# als %23, ? als %3F, / als %2F, @ als %40), auch ein @ im Fragment oder in einem Query-String direkt hinter dem Host"
 
         shift 6
         namen=""

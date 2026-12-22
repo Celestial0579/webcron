@@ -171,15 +171,33 @@ lehne_ab_ohne_wert "unkodiertes # im Passwort wird abgelehnt, ohne Name und Pass
     '0 0 1 1 * https://geheim8:Abc#geheim8@ziel/x'
 lehne_ab_ohne_wert "unkodiertes / im Passwort wird abgelehnt, ohne Name und Passwort zu nennen" \
     '0 0 1 1 * https://geheim8:Abc/geheim8@ziel/x'
-# Ein @ hinter dem Host-Teil bei gueltigem Host (Passwort aus Ziffern vor dem
-# #): angenommen, aber auch der Host wird maskiert.
+# Ergibt das Stueck vor dem # bzw. ? zufaellig einen gueltigen Host[:Port],
+# entscheidet das @ dahinter: im Fragment oder in einem Query-String direkt
+# hinter dem Host abgelehnt. curl fragte sonst den Namen als Host an.
+lehne_ab_ohne_wert "Passwort aus Ziffern vor einem unkodierten # wird abgelehnt" \
+    '0 0 1 1 * http://geheim9:123#geheim9@ziel/x'
+lehne_ab_ohne_wert "Token ohne Doppelpunkt vor einem unkodierten # wird abgelehnt" \
+    '0 0 1 1 * https://geheim9#rest@ziel/x'
+lehne_ab_ohne_wert "unkodiertes ? im Passwort wird abgelehnt" \
+    '0 0 1 1 * https://geheim9@geheim9?x@ziel/x'
+# Ein @ im Pfad bleibt erlaubt (/@name). Bei einem unkodierten / im Passwort
+# fragt curl dann den Namen als Host an: Die Zeile wird angenommen, der Host
+# maskiert, und beim Abruf ersetzt webcron curls Fehlermeldung ("Could not
+# resolve host: <Name>") -- kein Log nennt Name oder Passwort.
 "${COMPOSE[@]}" run --rm --no-deps --entrypoint sh webcron -c \
-    "printf '%s\\n' '0 0 1 1 * http://geheim9:123#geheim9@ziel/x' > /tmp/j.cron && WEBCRON_JOBS=/tmp/j.cron webcron --pruefen" \
+    "printf '%s\\n' '* * * * * http://geheim9:123/geheim9@ziel/x' > /tmp/j.cron && WEBCRON_JOBS=/tmp/j.cron webcron --pruefen" \
     > "$ARBEIT/at-hinten.txt" 2>&1 || true
-pruefe "@ hinter dem Host-Teil: Zeile angenommen, Host maskiert" \
+pruefe "@ im Pfad: Zeile angenommen, Host maskiert" \
     grep -q 'http://\*\*\*/\*\*\*' "$ARBEIT/at-hinten.txt"
-pruefe_scheitert "@ hinter dem Host-Teil: Ausgabe nennt weder Name noch Passwort" \
+pruefe_scheitert "@ im Pfad: Ausgabe nennt weder Name noch Passwort" \
     grep -q 'geheim9' "$ARBEIT/at-hinten.txt"
+"${COMPOSE[@]}" run --rm --no-deps --entrypoint sh webcron -c \
+    "printf '%s\\n' '* * * * * http://geheim9:123/geheim9@ziel/x' > /tmp/j.cron && WEBCRON_JOBS=/tmp/j.cron webcron --einmal" \
+    > "$ARBEIT/at-hinten-abruf.txt" 2>&1 || true
+pruefe "@ im Pfad, Abruf: curls Fehlermeldung wird ersetzt" \
+    grep -q 'curl-Fehlermeldung unterdrueckt' "$ARBEIT/at-hinten-abruf.txt"
+pruefe_scheitert "@ im Pfad, Abruf: kein Log nennt Name oder Passwort" \
+    grep -q 'geheim9' "$ARBEIT/at-hinten-abruf.txt"
 
 # Scheitert mktemp, bricht webcron-abruf ab, ohne irgendetwas zu loeschen
 # (frueher stand dort ein Ausweichpfad /dev/null, den die Trap entfernte).

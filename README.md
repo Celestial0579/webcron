@@ -128,7 +128,12 @@ URL gilt wörtlich: `[` `]` `{` `}` (z. B. `filter[status]=offen`) wertet
 curl nicht als Muster aus. Zugangsdaten in der URL (`https://name:pw@host/`)
 müssen prozentkodiert sein, wenn sie `#` `?` `/` oder `@` enthalten
 (`%23` `%3F` `%2F` `%40`) — sonst endet der Host-Teil zu früh, und
-webcron lehnt die Zeile ab. Weder Kopfzeilen noch URL stehen
+webcron lehnt die Zeile ab. Abgelehnt wird deshalb auch ein `@` im Fragment
+(`#…`) oder in einem Query-String direkt hinter dem Host (`https://host?a=b@c`;
+mit `/` davor, `https://host/?a=b@c`, ist es erlaubt). Steht ein `@` im Pfad
+(`/@name`), läuft der Job; scheitert der Aufruf, ersetzt webcron curls
+Fehlermeldung durch einen Hinweis, denn der angefragte "Host" könnte dann
+ein Teil der Zugangsdaten sein. Weder Kopfzeilen noch URL stehen
 auf einer Kommandozeile (Zeitplaner-Log, `ps`, `/proc`): Die Crontab nennt
 je Job nur eine Nummer, URL und Kopfzeilen liegen in einer Datei, die
 nur der Zeitplaner-Benutzer lesen kann, und curl bekommt sie über stdin.
