@@ -40,11 +40,16 @@ LAUFDIR="${WEBCRON_LAUFDIR:-/run/webcron}"
 STATUSDIR="$LAUFDIR/status"
 JOBDATEI="$LAUFDIR/jobs/$JOB"
 
-# Geloggt wird direkt auf stdout/stderr von PID 1, denn dort lesen die
-# Container-Logs mit. Ausserhalb eines Containers: gewoehnliches stdout.
-OUT=/proc/1/fd/1
-ERR=/proc/1/fd/2
-[ -w "$OUT" ] || { OUT=/dev/stdout; ERR=/dev/stderr; }
+# Geloggt wird direkt auf stdout/stderr von PID 1 (Deskriptoren 3 und 4),
+# denn dort lesen die Container-Logs mit. Geht das nicht (ausserhalb eines
+# Containers, oder PID 1 gehoert einem anderen Benutzer wie bei --einmal):
+# die geerbten Deskriptoren. Nicht /dev/stdout neu oeffnen -- gehoert die
+# Pipe oder das Terminal root, darf der Dienst-Benutzer sie nicht oeffnen.
+if [ -w /proc/1/fd/1 ] && ( exec 3>>/proc/1/fd/1 4>>/proc/1/fd/2 ) 2>/dev/null; then
+    exec 3>>/proc/1/fd/1 4>>/proc/1/fd/2
+else
+    exec 3>&1 4>&2
+fi
 
 # Stand fuer die Status-UI: eine Datei je Job, benannt nach seiner Nummer.
 # Format: Zeit, HTTP-Code, Dauer, Ergebnis, Zaehler OK, Zaehler Fehler.
@@ -81,7 +86,7 @@ status_schreiben() {
 frueh_fehler() {
     echo "webcron-abruf: $1" >&2
     f_zeit=$(date '+%Y-%m-%d %H:%M:%S')
-    echo "$f_zeit  FEHLER  HTTP 000  0s  Job $JOB  ($1)" >> "$ERR"
+    echo "$f_zeit  FEHLER  HTTP 000  0s  Job $JOB  ($1)" >&4
     status_schreiben "$f_zeit" 000 0 FEHLER 2>/dev/null || true
     exit 2
 }
@@ -226,7 +231,7 @@ while :; do
         *) [ -z "$ZUGANG" ] || ziel="${ziel%%://*}://$ZUGANG$ziel_hp" ;;
     esac
 done
-[ ! -s "$FEHLDATEI" ] || maskiere < "$FEHLDATEI" >> "$ERR"
+[ ! -s "$FEHLDATEI" ] || maskiere < "$FEHLDATEI" >&4
 dauer=$(( $(date +%s) - start ))
 zeit=$(date '+%Y-%m-%d %H:%M:%S')
 
@@ -242,14 +247,14 @@ status_schreiben "$zeit" "$code" "$dauer" "$ergebnis"
 
 anzeige=$(anzeige_url "$URL")
 if [ "$ergebnis" = OK ]; then
-    echo "$zeit  OK      HTTP $code  ${dauer}s  Job $JOB  $anzeige" >> "$OUT"
+    echo "$zeit  OK      HTTP $code  ${dauer}s  Job $JOB  $anzeige" >&3
 else
-    echo "$zeit  FEHLER  HTTP $code  ${dauer}s  Job $JOB  $anzeige" >> "$ERR"
+    echo "$zeit  FEHLER  HTTP $code  ${dauer}s  Job $JOB  $anzeige" >&4
     case "$code" in
         3*) if [ -n "$KOPFZEILEN" ]; then
-                echo "$zeit  Weiterleitung nach $(anzeige_url "$weiter") nicht befolgt: Jobs mit Kopfzeilen folgen keiner Weiterleitung, die URL in der Konfiguration anpassen" >> "$ERR"
+                echo "$zeit  Weiterleitung nach $(anzeige_url "$weiter") nicht befolgt: Jobs mit Kopfzeilen folgen keiner Weiterleitung, die URL in der Konfiguration anpassen" >&4
             elif [ -n "$weiter" ]; then
-                echo "$zeit  Weiterleitung nach $(anzeige_url "$weiter") nicht befolgt: nur auf denselben Host, nie von https auf http, hoechstens $MAX_SPRUENGE-mal; die URL in der Konfiguration anpassen" >> "$ERR"
+                echo "$zeit  Weiterleitung nach $(anzeige_url "$weiter") nicht befolgt: nur auf denselben Host, nie von https auf http, hoechstens $MAX_SPRUENGE-mal; die URL in der Konfiguration anpassen" >&4
             fi ;;
     esac
     exit 1
