@@ -222,6 +222,16 @@ pruefe_scheitert "Kopfzeilen-Job folgt keiner Weiterleitung (3xx ist Fehler)" \
     "${COMPOSE[@]}" run --rm -e WEBCRON_JOBS=/tests/weiter.cron webcron --einmal
 pruefe_scheitert "das Weiterleitungsziel wurde nie angefragt" \
     log_enthaelt ziel 'GET /sekundaer'
+# Jobs ohne Kopfzeilen folgen nur auf denselben Host: Eine kompromittierte
+# Zielseite darf webcron nicht auf andere Hosts (lokales Netz) lenken.
+pruefe "Job ohne Kopfzeilen folgt einer Weiterleitung auf denselben Host" \
+    "${COMPOSE[@]}" run --rm -e WEBCRON_JOBS=/tests/weiter-selbst.cron webcron --einmal
+pruefe "das Ziel auf demselben Host wurde angefragt" \
+    warte_auf_log ziel 'GET /selbst-ziel' 10
+pruefe_scheitert "Job ohne Kopfzeilen folgt keiner Weiterleitung auf einen fremden Host" \
+    "${COMPOSE[@]}" run --rm -e WEBCRON_JOBS=/tests/weiter-fremd.cron webcron --einmal
+pruefe_scheitert "das Ziel auf dem fremden Host wurde nie angefragt" \
+    log_enthaelt ziel 'GET /fremd-ziel'
 
 echo
 echo "--- Zeitplan-Betrieb (warte auf den ersten Takt, bis zu 90 s) ---"

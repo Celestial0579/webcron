@@ -131,7 +131,12 @@ nur der Zeitplaner-Benutzer lesen kann, und curl bekommt sie über stdin.
 sonst gingen die Secrets auch an fremde Hosts oder über http. Eine
 3xx-Antwort zählt als `FEHLER` und nennt das Ziel (maskiert); die URL in
 `jobs.cron` muss das endgültige Ziel sein. Jobs ohne Kopfzeilen folgen
-Weiterleitungen, aber nie von https auf http.
+Weiterleitungen nur auf demselben Host (gleicher Name und Port, von http
+auf https auch zum Port 443), nie von https auf http und höchstens
+10-mal — eine kompromittierte Seite kann webcron so nicht auf andere
+Hosts, etwa Geräte im lokalen Netz, umlenken. Eine nicht befolgte
+Weiterleitung zählt als `FEHLER` (der Endpunkt lief dann nie); auch
+dann die URL in `jobs.cron` auf das endgültige Ziel ändern.
 
 Nach einer Änderung an `jobs.cron` den Container neu starten
 (`docker restart webcron`); die Datei wird beim Start gelesen.
@@ -157,7 +162,7 @@ $ docker logs webcron
 2026-08-09 14:40:02  FEHLER  HTTP 503  2s  Job 1  https://example.com/***
 ```
 
-Als `OK` zählt jede 2xx-Antwort (bei Jobs ohne Kopfzeilen auch 3xx), alles andere als `FEHLER`
+Als `OK` zählt jede 2xx-Antwort (bei Jobs ohne Kopfzeilen auch 3xx ohne Weiterleitungsziel), alles andere als `FEHLER`
 (`HTTP 000` = Server gar nicht erreichbar).
 
 Zusätzlich liefert eine schreibgeschützte **Status-UI** eine Übersicht

@@ -62,16 +62,53 @@ curl_text() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 # Weiterleitung mit, auch zu fremden Hosts und ueber http. Jobs mit
 # Kopfzeilen folgen deshalb keiner Weiterleitung; die URL in der
 # Konfiguration muss das endgueltige Ziel sein. Jobs ohne Kopfzeilen folgen
-# ihnen, aber nie von https auf http.
-case "$URL" in
-    https://*) protokolle="=https" ;;
-    *)         protokolle="=http,https" ;;
-esac
-if [ -n "$KOPFZEILEN" ]; then
-    folgen=""
-else
-    folgen="--location --max-redirs 10 --proto-redir $protokolle"
-fi
+# ihnen nur auf demselben Host (gleicher Name und Port; von http auf https
+# auch zum Standardport 443), nie von https auf http und hoechstens
+# MAX_SPRUENGE-mal. Eine kompromittierte Zielseite kann webcron so nicht auf
+# fremde Hosts lenken, etwa auf Geraete im lokalen Netz. curl folgt deshalb
+# nie selbst (kein --location); webcron prueft jedes Ziel vorher.
+MAX_SPRUENGE=10
+
+# Zerlegt eine URL in u_schema und u_host (beide klein) und u_port (fehlt
+# er, der Standardport des Schemas). tr mit A-Z statt [:upper:]: busybox-tr
+# kennt keine Zeichenklassen.
+# shellcheck disable=SC2018,SC2019
+url_teile() {
+    u_schema=$(printf '%s' "${1%%://*}" | tr 'A-Z' 'a-z')
+    u_hp="${1#*://}"
+    u_hp="${u_hp%%[/?#]*}"
+    u_hp="${u_hp##*@}"
+    case "$u_hp" in
+        \[*\]*) u_host="${u_hp%%\]*}]"; u_port="${u_hp#"$u_host"}"; u_port="${u_port#:}" ;;
+        *:*)    u_host="${u_hp%:*}"; u_port="${u_hp##*:}" ;;
+        *)      u_host="$u_hp"; u_port="" ;;
+    esac
+    u_host=$(printf '%s' "$u_host" | tr 'A-Z' 'a-z')
+    if [ -z "$u_port" ]; then
+        case "$u_schema" in https) u_port=443 ;; *) u_port=80 ;; esac
+    fi
+}
+
+# darf_folgen <von> <nach>: nur derselbe Host, nie von https auf http.
+darf_folgen() {
+    url_teile "$1"
+    v_schema="$u_schema"; v_host="$u_host"; v_port="$u_port"
+    case "$2" in *://*) ;; *) return 1 ;; esac
+    url_teile "$2"
+    [ -n "$u_host" ] && [ "$u_host" = "$v_host" ] || return 1
+    case "$v_schema:$u_schema" in
+        http:http | https:https) [ "$u_port" = "$v_port" ] ;;
+        http:https) [ "$u_port" = "$v_port" ] || [ "$u_port" = 443 ] ;;
+        *) return 1 ;;
+    esac
+}
+
+# Zugangsdaten (user:pw@) der konfigurierten URL. curl nennt das Ziel einer
+# Weiterleitung ohne sie; auf demselben Host gelten sie weiter (wie zuvor
+# bei curl --location).
+ZUGANG="${URL#*://}"
+ZUGANG="${ZUGANG%%[/?#]*}"
+case "$ZUGANG" in *@*) ZUGANG="${ZUGANG%@*}@" ;; *) ZUGANG="" ;; esac
 
 # curl-Fehlermeldungen koennen die URL enthalten (Pfad, Query-String, user:pw@).
 # stderr geht deshalb erst in eine Datei und wird maskiert weitergereicht.
@@ -93,29 +130,54 @@ maskiere() {
     sed -E 's|(://)[^/?#[:space:]]*@|\1***@|g; s|(://)(\*\*\*@)?[^@/?#[:space:]]*[/?#][^[:space:]]*@[^[:space:]]*|\1***/***|g; s|(://[^/?#[:space:]]*)[/?#][^[:space:]]*|\1/***|g; s|\?[^[:space:]]*|?***|g'
 }
 
-start=$(date +%s)
-# shellcheck disable=SC2086
-antwort=$(
+# Ein Aufruf: abruf <url> <max-time>. Gibt "<HTTP-Code> <Weiterleitungsziel>"
+# aus; der Exit-Status ist der von curl.
+abruf() {
     {
-        printf 'url = "%s"\n' "$(curl_text "$URL")"
+        printf 'url = "%s"\n' "$(curl_text "$1")"
         printf '%s\n' "$KOPFZEILEN" | while IFS= read -r kopf; do
             [ -n "$kopf" ] && printf 'header = "%s"\n' "$(curl_text "$kopf")"
         done
     } | curl --silent --show-error --globoff --output /dev/null \
         --write-out '%{http_code} %{redirect_url}' \
-        --max-time "$TIMEOUT" $folgen \
+        --max-time "$2" \
         --retry "$VERSUCHE" --retry-connrefused \
-        --user-agent "$AGENT" --config - 2>"$FEHLDATEI"
-) || antwort="000 "
+        --user-agent "$AGENT" --config - 2>>"$FEHLDATEI"
+}
+
+start=$(date +%s)
+ziel="$URL"
+spruenge=0
+while :; do
+    # WEBCRON_TIMEOUT gilt fuer den ganzen Abruf samt Weiterleitungen.
+    case "$TIMEOUT" in
+        "" | *[!0-9]*) rest="$TIMEOUT" ;;
+        *) rest=$(( TIMEOUT - ($(date +%s) - start) )); [ "$rest" -ge 1 ] || rest=1 ;;
+    esac
+    antwort=$(abruf "$ziel" "$rest") || antwort="000 "
+    code="${antwort%% *}"
+    weiter="${antwort#* }"
+    case "$code" in 3*) ;; *) break ;; esac
+    [ -z "$KOPFZEILEN" ] && [ -n "$weiter" ] || break
+    [ "$spruenge" -lt "$MAX_SPRUENGE" ] || break
+    darf_folgen "$ziel" "$weiter" || break
+    spruenge=$((spruenge + 1))
+    ziel="$weiter"
+    ziel_hp="${ziel#*://}"
+    case "${ziel_hp%%[/?#]*}" in
+        *@*) ;;
+        *) [ -z "$ZUGANG" ] || ziel="${ziel%%://*}://$ZUGANG$ziel_hp" ;;
+    esac
+done
 [ ! -s "$FEHLDATEI" ] || maskiere < "$FEHLDATEI" >> "$ERR"
-code="${antwort%% *}"
-weiter="${antwort#* }"
 dauer=$(( $(date +%s) - start ))
 zeit=$(date '+%Y-%m-%d %H:%M:%S')
 
 case "$code" in
     2*) ergebnis=OK ;;
-    3*) if [ -n "$KOPFZEILEN" ]; then ergebnis=FEHLER; else ergebnis=OK; fi ;;
+    # 3xx ohne Ziel (kein Location) ist OK; eine nicht befolgte
+    # Weiterleitung ein Fehler: der eigentliche Endpunkt lief dann nie.
+    3*) if [ -n "$KOPFZEILEN" ] || [ -n "$weiter" ]; then ergebnis=FEHLER; else ergebnis=OK; fi ;;
     *)  ergebnis=FEHLER ;;
 esac
 
@@ -142,7 +204,11 @@ if [ "$ergebnis" = OK ]; then
 else
     echo "$zeit  FEHLER  HTTP $code  ${dauer}s  Job $JOB  $anzeige" >> "$ERR"
     case "$code" in
-        3*) echo "$zeit  Weiterleitung nach $(anzeige_url "$weiter") nicht befolgt: Jobs mit Kopfzeilen folgen keiner Weiterleitung, die URL in der Konfiguration anpassen" >> "$ERR" ;;
+        3*) if [ -n "$KOPFZEILEN" ]; then
+                echo "$zeit  Weiterleitung nach $(anzeige_url "$weiter") nicht befolgt: Jobs mit Kopfzeilen folgen keiner Weiterleitung, die URL in der Konfiguration anpassen" >> "$ERR"
+            elif [ -n "$weiter" ]; then
+                echo "$zeit  Weiterleitung nach $(anzeige_url "$weiter") nicht befolgt: nur auf denselben Host, nie von https auf http, hoechstens $MAX_SPRUENGE-mal; die URL in der Konfiguration anpassen" >> "$ERR"
+            fi ;;
     esac
     exit 1
 fi

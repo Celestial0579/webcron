@@ -1,0 +1,2 @@
+# Ohne Kopfzeile, Weiterleitung auf denselben Host: wird befolgt.
+0 0 1 1 *  http://ziel/selbst

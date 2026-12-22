@@ -16,12 +16,24 @@ class Ziel(BaseHTTPRequestHandler):
             self.send_header("Location", "/sekundaer")
             self.end_headers()
             return
+        # Weiterleitung auf denselben Host (wird befolgt) und auf einen
+        # anderen Host (Alias "anderer" desselben Servers, wird nicht befolgt).
+        if pfad == "/selbst":
+            self.send_response(302)
+            self.send_header("Location", "/selbst-ziel")
+            self.end_headers()
+            return
+        if pfad == "/fremd":
+            self.send_response(302)
+            self.send_header("Location", "http://anderer/fremd-ziel")
+            self.end_headers()
+            return
         if pfad == "/kopf":
             if self.headers.get("X-Cron-Secret") == "geheim":
                 self.send_response(200)
             else:
                 self.send_response(403)
-        elif pfad in ("/takt", "/einmal", "/sekundaer"):
+        elif pfad in ("/takt", "/einmal", "/sekundaer", "/selbst-ziel", "/fremd-ziel"):
             self.send_response(200)
         else:
             self.send_response(404)
