@@ -231,8 +231,14 @@ pruefe_scheitert "die Ausgabe zu einer gescheiterten Verbindung nennt keinen URL
 # Aufruf womoeglich schon begonnen.
 pruefe_scheitert "HTTP 503 wird als Fehler gewertet" \
     "${COMPOSE[@]}" run --rm -e WEBCRON_JOBS=/tests/serverfehler.cron webcron --einmal
+# Der Logstrom hinkt hinterher: erst auf die erste Anfrage warten, dann zaehlen.
+genau_eine_anfrage() {  # genau_eine_anfrage <pfad>
+    warte_auf_log ziel "GET $1" 30 || return 1
+    sleep 3
+    test "$("${COMPOSE[@]}" logs ziel 2>/dev/null | grep -c "GET $1")" -eq 1
+}
 pruefe "nach HTTP 503 kein zweiter Aufruf (genau eine Anfrage beim Ziel)" \
-    test "$("${COMPOSE[@]}" logs ziel 2>/dev/null | grep -c 'GET /dienst-weg')" -eq 1
+    genau_eine_anfrage /dienst-weg
 
 pruefe_scheitert "Kopfzeilen-Job folgt keiner Weiterleitung (3xx ist Fehler)" \
     "${COMPOSE[@]}" run --rm -e WEBCRON_JOBS=/tests/weiter.cron webcron --einmal
