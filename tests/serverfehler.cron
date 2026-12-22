@@ -1,0 +1,2 @@
+# Serverfehler (503): genau ein Aufruf, keine Wiederholung.
+0 0 1 1 *  http://ziel/dienst-weg

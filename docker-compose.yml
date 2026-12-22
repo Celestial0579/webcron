@@ -9,7 +9,7 @@ services:
     environment:
       TZ: Europe/Berlin
       # WEBCRON_TIMEOUT: 60      # Sekunden je Aufruf
-      # WEBCRON_VERSUCHE: 2      # curl-Wiederholungen bei Netzfehlern
+      # WEBCRON_VERSUCHE: 2      # Wiederholungen, nur wenn keine Verbindung zustande kam
       # WEBCRON_UI_PORT: 0       # Status-UI abschalten
     volumes:
       - ./jobs.cron:/config/jobs.cron:ro

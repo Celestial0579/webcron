@@ -218,6 +218,13 @@ pruefe "Aufruf ohne Verbindung wird als Fehler gemeldet" \
 pruefe_scheitert "die Ausgabe zu einer gescheiterten Verbindung nennt keinen URL-Teil" \
     grep -q 'geheim4' "$ARBEIT/verbindung.txt"
 
+# Nach einer Serverantwort (5xx) wird nicht wiederholt: Der Server hat den
+# Aufruf womoeglich schon begonnen.
+pruefe_scheitert "HTTP 503 wird als Fehler gewertet" \
+    "${COMPOSE[@]}" run --rm -e WEBCRON_JOBS=/tests/serverfehler.cron webcron --einmal
+pruefe "nach HTTP 503 kein zweiter Aufruf (genau eine Anfrage beim Ziel)" \
+    test "$("${COMPOSE[@]}" logs ziel 2>/dev/null | grep -c 'GET /dienst-weg')" -eq 1
+
 pruefe_scheitert "Kopfzeilen-Job folgt keiner Weiterleitung (3xx ist Fehler)" \
     "${COMPOSE[@]}" run --rm -e WEBCRON_JOBS=/tests/weiter.cron webcron --einmal
 pruefe_scheitert "das Weiterleitungsziel wurde nie angefragt" \

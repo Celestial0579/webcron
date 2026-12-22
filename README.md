@@ -145,7 +145,7 @@ Nach einer Änderung an `jobs.cron` den Container neu starten
 |---|---|---|
 | `TZ` | `UTC` | Zeitzone, in der die Zeitpläne gelten |
 | `WEBCRON_TIMEOUT` | `60` | Sekunden, bis ein Aufruf abgebrochen wird |
-| `WEBCRON_VERSUCHE` | `2` | curl-Wiederholungen bei Netz-/Serverfehlern |
+| `WEBCRON_VERSUCHE` | `2` | Wiederholungen, wenn keine Verbindung zustande kam (Name nicht auflösbar, Verbindungsaufbau gescheitert); nie nach Timeout oder Serverfehler, damit ein Endpunkt nicht mehrfach läuft |
 | `WEBCRON_USER_AGENT` | `webcron (+…)` | User-Agent der Aufrufe |
 | `WEBCRON_UI_PORT` | `8080` | Port der Status-UI, `0` schaltet sie ab |
 | `WEBCRON_JOBS` | `/config/jobs.cron` | Pfad der Konfigurationsdatei |

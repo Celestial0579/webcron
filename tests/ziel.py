@@ -33,6 +33,9 @@ class Ziel(BaseHTTPRequestHandler):
                 self.send_response(200)
             else:
                 self.send_response(403)
+        elif pfad == "/dienst-weg":
+            # Serverfehler: darf nicht wiederholt werden.
+            self.send_response(503)
         elif pfad in ("/takt", "/einmal", "/sekundaer", "/selbst-ziel", "/fremd-ziel"):
             self.send_response(200)
         else:

@@ -45,7 +45,13 @@ IFS= read -r URL < "$JOBDATEI"
 KOPFZEILEN=$(sed 1d "$JOBDATEI")
 
 TIMEOUT="${WEBCRON_TIMEOUT:-60}"
+# Wiederholt wird nur, wenn gar keine Verbindung zustande kam (curl-Exit 6:
+# Name nicht aufloesbar, 7: Verbindungsaufbau gescheitert). Nie nach einem
+# Timeout oder einer Serverantwort (5xx): Dann hat der Server den Aufruf
+# womoeglich schon begonnen, und ein nicht idempotenter Endpunkt (Export,
+# Versand) liefe mehrfach.
 VERSUCHE="${WEBCRON_VERSUCHE:-2}"
+case "$VERSUCHE" in "" | *[!0-9]*) VERSUCHE=2 ;; esac
 AGENT="${WEBCRON_USER_AGENT:-webcron (+https://github.com/Celestial0579/webcron)}"
 
 # Geloggt wird direkt auf stdout/stderr von PID 1, denn dort lesen die
@@ -141,20 +147,34 @@ abruf() {
     } | curl --silent --show-error --globoff --output /dev/null \
         --write-out '%{http_code} %{redirect_url}' \
         --max-time "$2" \
-        --retry "$VERSUCHE" --retry-connrefused \
         --user-agent "$AGENT" --config - 2>>"$FEHLDATEI"
 }
 
 start=$(date +%s)
 ziel="$URL"
 spruenge=0
+versuch=0
 while :; do
     # WEBCRON_TIMEOUT gilt fuer den ganzen Abruf samt Weiterleitungen.
     case "$TIMEOUT" in
         "" | *[!0-9]*) rest="$TIMEOUT" ;;
         *) rest=$(( TIMEOUT - ($(date +%s) - start) )); [ "$rest" -ge 1 ] || rest=1 ;;
     esac
-    antwort=$(abruf "$ziel" "$rest") || antwort="000 "
+    rc=0
+    antwort=$(abruf "$ziel" "$rest") || rc=$?
+    case "$rc" in
+        0) ;;
+        6 | 7)
+            if [ "$versuch" -lt "$VERSUCHE" ]; then
+                versuch=$((versuch + 1))
+                # Nur die Meldung des letzten Versuchs ins Log.
+                : > "$FEHLDATEI"
+                sleep "$versuch"
+                continue
+            fi
+            antwort="000 " ;;
+        *) antwort="000 " ;;
+    esac
     code="${antwort%% *}"
     weiter="${antwort#* }"
     case "$code" in 3*) ;; *) break ;; esac
