@@ -39,10 +39,56 @@ esac
 LAUFDIR="${WEBCRON_LAUFDIR:-/run/webcron}"
 STATUSDIR="$LAUFDIR/status"
 JOBDATEI="$LAUFDIR/jobs/$JOB"
-[ -f "$JOBDATEI" ] || { echo "webcron-abruf: Job $JOB nicht gefunden" >&2; exit 2; }
 
-IFS= read -r URL < "$JOBDATEI"
-KOPFZEILEN=$(sed 1d "$JOBDATEI")
+# Geloggt wird direkt auf stdout/stderr von PID 1, denn dort lesen die
+# Container-Logs mit. Ausserhalb eines Containers: gewoehnliches stdout.
+OUT=/proc/1/fd/1
+ERR=/proc/1/fd/2
+[ -w "$OUT" ] || { OUT=/dev/stdout; ERR=/dev/stderr; }
+
+# Stand fuer die Status-UI: eine Datei je Job, benannt nach seiner Nummer.
+# Format: Zeit, HTTP-Code, Dauer, Ergebnis, Zaehler OK, Zaehler Fehler.
+# status_schreiben <Zeit> <Code> <Dauer> <Ergebnis>. Atomar ueber eine
+# Zwischendatei und mv: Die Status-UI liest nie eine halbe Zeile.
+status_schreiben() {
+    mkdir -p "$STATUSDIR" || return 1
+    ok_bisher=0
+    fehler_bisher=0
+    if [ -f "$STATUSDIR/$JOB" ]; then
+        IFS="$(printf '\t')" read -r _ _ _ _ ok_bisher fehler_bisher < "$STATUSDIR/$JOB" || true
+    fi
+    case "$ok_bisher" in "" | *[!0-9]*) ok_bisher=0 ;; esac
+    case "$fehler_bisher" in "" | *[!0-9]*) fehler_bisher=0 ;; esac
+    if [ "$4" = OK ]; then
+        ok_bisher=$((ok_bisher + 1))
+    else
+        fehler_bisher=$((fehler_bisher + 1))
+    fi
+    neu="$STATUSDIR/.$JOB.$$"
+    if printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
+        "$1" "$2" "$3" "$4" "$ok_bisher" "$fehler_bisher" > "$neu"; then
+        mv -f "$neu" "$STATUSDIR/$JOB"
+    else
+        rm -f "$neu"
+        return 1
+    fi
+}
+
+# Abbruch vor dem eigentlichen Abruf (Jobdatei fehlt oder ist unlesbar,
+# keine Zwischendatei): wie jeder gescheiterte Aufruf eine FEHLER-Zeile und
+# ein FEHLER-Stand fuer die Status-UI -- sonst zeigte sie weiter das letzte
+# OK, waehrend kein Aufruf mehr ankommt.
+frueh_fehler() {
+    echo "webcron-abruf: $1" >&2
+    f_zeit=$(date '+%Y-%m-%d %H:%M:%S')
+    echo "$f_zeit  FEHLER  HTTP 000  0s  Job $JOB  ($1)" >> "$ERR"
+    status_schreiben "$f_zeit" 000 0 FEHLER 2>/dev/null || true
+    exit 2
+}
+
+[ -f "$JOBDATEI" ] || frueh_fehler "Job $JOB nicht gefunden"
+IFS= read -r URL < "$JOBDATEI" || frueh_fehler "Jobdatei von Job $JOB nicht lesbar"
+KOPFZEILEN=$(sed 1d "$JOBDATEI") || frueh_fehler "Jobdatei von Job $JOB nicht lesbar"
 
 TIMEOUT="${WEBCRON_TIMEOUT:-60}"
 # Wiederholt wird nur, wenn gar keine Verbindung zustande kam (curl-Exit 6:
@@ -53,12 +99,6 @@ TIMEOUT="${WEBCRON_TIMEOUT:-60}"
 VERSUCHE="${WEBCRON_VERSUCHE:-2}"
 case "$VERSUCHE" in "" | *[!0-9]*) VERSUCHE=2 ;; esac
 AGENT="${WEBCRON_USER_AGENT:-webcron (+https://github.com/Celestial0579/webcron)}"
-
-# Geloggt wird direkt auf stdout/stderr von PID 1, denn dort lesen die
-# Container-Logs mit. Ausserhalb eines Containers: gewoehnliches stdout.
-OUT=/proc/1/fd/1
-ERR=/proc/1/fd/2
-[ -w "$OUT" ] || { OUT=/dev/stdout; ERR=/dev/stderr; }
 
 # Zeichenketten fuer eine curl-Konfigurationsdatei: \ und " maskieren.
 curl_text() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
@@ -123,10 +163,7 @@ case "$ZUGANG" in *@*) ZUGANG="${ZUGANG%@*}@" ;; *) ZUGANG="" ;; esac
 # gueltiges loeste mehrere Aufrufe je Takt aus).
 # Ohne Zwischendatei kein Abruf; die Trap steht erst nach dem Erfolg (sonst
 # loeschte sie bei leerem/falschem Namen etwas anderes).
-FEHLDATEI=$(mktemp "$LAUFDIR/curl-fehler.XXXXXX") || {
-    echo "webcron-abruf: kann keine Zwischendatei in $LAUFDIR anlegen" >&2
-    exit 2
-}
+FEHLDATEI=$(mktemp "$LAUFDIR/curl-fehler.XXXXXX") || frueh_fehler "kann keine Zwischendatei in $LAUFDIR anlegen"
 trap 'rm -f "$FEHLDATEI"' EXIT
 # userinfo endet am letzten @ vor Pfad, Query oder Fragment, wie in anzeige_url():
 # Ein rohes @ im Passwort bliebe sonst teilweise stehen (GHSA-93c5-5rf4-h2vh).
@@ -201,22 +238,7 @@ case "$code" in
     *)  ergebnis=FEHLER ;;
 esac
 
-# Stand fuer die Status-UI: eine Datei je Job, benannt nach seiner Nummer.
-# Format: Zeit, HTTP-Code, Dauer, Ergebnis, Zaehler OK, Zaehler Fehler.
-mkdir -p "$STATUSDIR"
-ok_bisher=0
-fehler_bisher=0
-if [ -f "$STATUSDIR/$JOB" ]; then
-    IFS="$(printf '\t')" read -r _ _ _ _ ok_bisher fehler_bisher < "$STATUSDIR/$JOB" || true
-fi
-if [ "$ergebnis" = OK ]; then
-    ok_bisher=$((ok_bisher + 1))
-else
-    fehler_bisher=$((fehler_bisher + 1))
-fi
-printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
-    "$zeit" "$code" "$dauer" "$ergebnis" "$ok_bisher" "$fehler_bisher" \
-    > "$STATUSDIR/$JOB"
+status_schreiben "$zeit" "$code" "$dauer" "$ergebnis"
 
 anzeige=$(anzeige_url "$URL")
 if [ "$ergebnis" = OK ]; then

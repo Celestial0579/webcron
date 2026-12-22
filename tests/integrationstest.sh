@@ -200,6 +200,19 @@ pruefe "ohne Zwischendatei: Abbruch mit Meldung, /dev/null bleibt Geraet" \
         WEBCRON_LAUFDIR=/tmp/l webcron-abruf --job 1 2>/tmp/fehler; rc=$?
         [ "$rc" = 2 ] && grep -q Zwischendatei /tmp/fehler && [ -c /dev/null ]'
 
+# Abbruch vor dem Abruf (hier: Jobdatei fehlt) meldet sich wie jeder
+# gescheiterte Aufruf: FEHLER-Zeile im Log und FEHLER-Stand fuer die
+# Status-UI -- sonst zeigte sie weiter das letzte OK.
+# shellcheck disable=SC2016
+"${COMPOSE[@]}" run --rm --no-deps --entrypoint sh webcron -c '
+    mkdir -p /tmp/l/jobs
+    WEBCRON_LAUFDIR=/tmp/l webcron-abruf --job 3; echo "rc=$?"
+    cut -f4 /tmp/l/status/3' > "$ARBEIT/frueh.txt" 2>&1 || true
+pruefe "fehlende Jobdatei: Exit 2" grep -qx 'rc=2' "$ARBEIT/frueh.txt"
+pruefe "fehlende Jobdatei: FEHLER-Zeile im Log" \
+    grep -q 'FEHLER  HTTP 000  0s  Job 3' "$ARBEIT/frueh.txt"
+pruefe "fehlende Jobdatei: Status-UI zeigt FEHLER" grep -qx 'FEHLER' "$ARBEIT/frueh.txt"
+
 echo
 echo "--- Einmal-Modus ---"
 pruefe "erreichbare URL wird als OK gewertet" \
