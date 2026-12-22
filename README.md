@@ -88,6 +88,12 @@ docker run --rm -v "$PWD/jobs.cron:/config/jobs.cron:ro" \
 
 Nur die Konfiguration prüfen, ohne irgendetwas aufzurufen: `--pruefen`.
 
+`--einmal` legt ein eigenes, temporäres Laufverzeichnis an und ruft die
+URLs wie im Normalbetrieb nicht als root auf, sondern als `webcron`. Ein
+Probelauf neben dem laufenden Dienst (`docker exec webcron webcron
+--einmal`) lässt dessen Jobs und Status deshalb unberührt; er braucht
+wie der Dienst SETUID und SETGID.
+
 ## Konfiguration
 
 Eine Zeile je Aufruf: fünf Cron-Felder, die URL, danach optional

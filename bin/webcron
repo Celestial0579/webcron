@@ -277,7 +277,12 @@ CRONTAB_NEU=$(mktemp)
 JOBLISTE_NEU=$(mktemp)
 JOBDIR_NEU=$(mktemp -d)
 chmod 700 "$JOBDIR_NEU"
-aufraeumen() { rm -rf "$CRONTAB_NEU" "$JOBLISTE_NEU" "$JOBDIR_NEU"; }
+EINMAL_DIR=""
+aufraeumen() {
+    rm -rf "$CRONTAB_NEU" "$JOBLISTE_NEU" "$JOBDIR_NEU"
+    # Das Laufverzeichnis von --einmal gehoert dem Dienst-Benutzer.
+    [ -z "$EINMAL_DIR" ] || als_dienst rm -rf "$EINMAL_DIR"
+}
 trap aufraeumen EXIT
 uebersetze "$CRONTAB_NEU" "$JOBLISTE_NEU" "$JOBDIR_NEU"
 anzahl=$(wc -l < "$JOBLISTE_NEU" | tr -d ' ')
@@ -328,12 +333,23 @@ case "$MODUS" in
         liste_jobs "$JOBLISTE_NEU"
         ;;
     --einmal)
+        # Wie im Normalbetrieb gibt root die Rechte ab: Jobdateien und Abrufe
+        # gehoeren $DIENST_NUTZER. Und ein eigenes, frisches Laufverzeichnis:
+        # Ein Probelauf neben dem laufenden Dienst (`docker exec webcron
+        # webcron --einmal`) ersetzt sonst dessen Jobdateien und Status --
+        # als root angelegt, faende der Dienst danach keinen Job mehr.
+        if [ "$(id -u)" = 0 ]; then
+            DROP="su-exec $DIENST_NUTZER:$DIENST_NUTZER"
+        fi
+        EINMAL_DIR=$(als_dienst mktemp -d) || fehler "kann kein temporaeres Laufverzeichnis anlegen"
+        LAUFDIR="$EINMAL_DIR"
+        export WEBCRON_LAUFDIR="$EINMAL_DIR"
         echo "webcron: rufe jede der $anzahl URL(s) einmal auf"
         installiere_jobs
         fehlschlaege=0
         nr=1
         while [ "$nr" -le "$anzahl" ]; do
-            webcron-abruf --job "$nr" || fehlschlaege=$((fehlschlaege + 1))
+            als_dienst webcron-abruf --job "$nr" || fehlschlaege=$((fehlschlaege + 1))
             nr=$((nr + 1))
         done
         [ "$fehlschlaege" -eq 0 ] || fehler "$fehlschlaege von $anzahl Aufruf(en) fehlgeschlagen"

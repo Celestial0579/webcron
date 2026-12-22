@@ -297,6 +297,13 @@ pruefe_scheitert "kein Prozess laeuft als root" \
 pruefe "supercronic ist PID 1 und gehoert webcron" grep -Eq '^webcron +1 .*supercronic' "$ARBEIT/prozesse.txt"
 pruefe_scheitert "der Zeitplaner (webcron) kann die Konfiguration nicht lesen" \
     "${COMPOSE[@]}" exec -T --user webcron webcron cat /tests/takt.cron
+# Ein Probelauf per docker exec neben dem laufenden Dienst: eigenes
+# Laufverzeichnis, Abrufe als webcron -- die Jobdateien des Dienstes bleiben.
+pruefe "--einmal per docker exec neben dem laufenden Dienst" \
+    "${COMPOSE[@]}" exec -T webcron webcron --einmal
+# shellcheck disable=SC2016
+pruefe "--einmal laesst kein Laufverzeichnis in /tmp zurueck" \
+    "${COMPOSE[@]}" exec -T webcron sh -c 'test -z "$(find /tmp -mindepth 1 -maxdepth 1)"'
 pruefe "Gegenprobe: der Zeitplaner liest seine eigene Jobdatei" \
     "${COMPOSE[@]}" exec -T --user webcron webcron cat /run/webcron/jobs/1
 
