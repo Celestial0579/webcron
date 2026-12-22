@@ -229,7 +229,10 @@ baut das Abbild und prüft Konfigurationsprüfung, Einmal-Modus,
 einen echten Zeitplan-Takt (supercronic), dass kein Prozess als root läuft und die Status-UI gegen einen
 Wegwerf-Webserver — es wird keine echte fremde URL aufgerufen.
 Dasselbe läuft als GitHub-CI. Auf `main` veröffentlicht sie das Abbild als
-`ghcr.io/celestial0579/webcron`; Pull Requests bauen es nur.
+`ghcr.io/celestial0579/webcron`; Pull Requests bauen es nur. Einmal pro
+Woche baut sie `:latest` und das letzte Release `:X.Y.Z` ohne Cache neu,
+damit auch eine fest gewählte Version die aktuellen Alpine-Pakete bekommt.
+`:<commit-sha>` entsteht nur beim Push und ändert sich danach nicht mehr.
 
 ## Lizenz
 
