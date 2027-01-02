@@ -233,7 +233,8 @@ while :; do
     code="${antwort%% *}"
     weiter="${antwort#* }"
     case "$code" in 3*) ;; *) break ;; esac
-    [ -z "$KOPFZEILEN" ] && [ -n "$weiter" ] || break
+    [ -z "$KOPFZEILEN" ] || break
+    [ -n "$weiter" ] || break
     [ "$spruenge" -lt "$MAX_SPRUENGE" ] || break
     darf_folgen "$ziel" "$weiter" || break
     spruenge=$((spruenge + 1))
